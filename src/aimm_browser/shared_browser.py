@@ -32,13 +32,20 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterator
 
-from aimm_core.utils import amm_home
+from aimm_core.utils import account_file
 
 if TYPE_CHECKING:
     from playwright.sync_api import BrowserContext, Playwright, ProxySettings  # type: ignore
 
 # where a running monitor says how to reach its browser (for `aimm configure` in a terminal)
-ENDPOINT_FILE = amm_home / "browser-endpoint.json"
+ENDPOINT_FILE: "Path | None" = None  # set to keep it elsewhere (tests)
+
+
+def endpoint_file() -> Path:
+    """Where the account's monitor says how to reach its browser."""
+    return ENDPOINT_FILE or account_file("browser-endpoint.json")
+
+
 # Chromium writes the port it chose (for --remote-debugging-port=0) to this file in its profile
 DEVTOOLS_PORT_FILE = "DevToolsActivePort"
 PORT_WAIT_SECONDS = 15
@@ -100,10 +107,10 @@ def _publish(port: int) -> None:
     """Write the endpoint file, readable only by the user, replacing any other atomically."""
     tmp = None
     try:
-        fd, tmp = tempfile.mkstemp(dir=ENDPOINT_FILE.parent, prefix=ENDPOINT_FILE.name)
+        fd, tmp = tempfile.mkstemp(dir=endpoint_file().parent, prefix=endpoint_file().name)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump({"port": port, "pid": os.getpid(), "started": time.time()}, f)
-        os.replace(tmp, ENDPOINT_FILE)
+        os.replace(tmp, endpoint_file())
     except OSError:
         if tmp is not None:
             try:
@@ -117,8 +124,8 @@ def _unpublish(port: int) -> None:
     global _endpoint
     _endpoint = None
     try:
-        if json.loads(ENDPOINT_FILE.read_text(encoding="utf-8")).get("port") == port:
-            ENDPOINT_FILE.unlink()
+        if json.loads(endpoint_file().read_text(encoding="utf-8")).get("port") == port:
+            endpoint_file().unlink()
     except (OSError, ValueError, AttributeError):
         pass
 
@@ -150,7 +157,7 @@ def shared_endpoint() -> str | None:
     if _endpoint is not None:
         return _endpoint
     try:
-        port = int(json.loads(ENDPOINT_FILE.read_text(encoding="utf-8"))["port"])
+        port = int(json.loads(endpoint_file().read_text(encoding="utf-8"))["port"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
     endpoint = f"http://127.0.0.1:{port}"
