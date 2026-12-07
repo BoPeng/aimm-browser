@@ -11,9 +11,9 @@ import time
 from logging import Logger
 from typing import TYPE_CHECKING, Any, Callable, ClassVar, Sequence, Type, TypeVar, cast
 
-from ai_marketplace_monitor.marketplaces.base import Marketplace, TItemConfig, TMarketplaceConfig
-from ai_marketplace_monitor.plugins import Resource, ResourcePool
-from ai_marketplace_monitor.utils import hilight
+from aimm_core.marketplaces.base import Marketplace, TItemConfig, TMarketplaceConfig
+from aimm_core.plugins import Resource, ResourcePool
+from aimm_core.utils import hilight
 
 from .resource import SharedBrowser
 from .shared_browser import BrowserBusyError, navigation_slot

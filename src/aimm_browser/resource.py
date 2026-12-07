@@ -1,7 +1,7 @@
 """The shared Chromium as a plugin resource, started by aimm when a marketplace needs it.
 
 ``BrowserMarketplace`` declares ``SharedBrowser`` as a resource (``Provider.resources``), so
-the pool of the run (``ai_marketplace_monitor.plugins.ResourcePool``) makes one for all the
+the pool of the run (``aimm_core.plugins.ResourcePool``) makes one for all the
 marketplaces of the run, and stops it at shutdown. Starting it costs nothing: Chromium is
 launched when the first page is needed (``context``), with that marketplace's proxy.
 
