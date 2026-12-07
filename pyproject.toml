@@ -1,6 +1,6 @@
 [project]
 name = "aimm-browser"
-version = "0.1.0"
+version = "0.1.1"
 description = "A shared browser for the marketplaces of AI Marketplace Monitor that need one"
 readme = "README.md"
 authors = [{ name = "Bo Peng", email = "ben.bob@gmail.com" }]
@@ -12,7 +12,7 @@ classifiers = [
   "License :: OSI Approved :: GNU Affero General Public License v3",
   "Programming Language :: Python :: 3",
 ]
-dependencies = ["aimm-core>=0.1.0,<1", "playwright>=1.41.0"]
+dependencies = ["aimm-core>=0.1.2,<1", "playwright>=1.41.0"]
 
 [project.urls]
 Homepage = "https://github.com/BoPeng/aimm-browser"
