@@ -27,9 +27,9 @@ Depend on it:
 
 ```toml
 [project]
-dependencies = ["ai-marketplace-monitor>=1.0.0,<2", "aimm-browser>=0.1"]
+dependencies = ["aimm-core>=1.0.0,<2", "aimm-browser>=0.1"]
 
-[project.entry-points."ai_marketplace_monitor.marketplaces"]
+[project.entry-points."aimm_core.marketplaces"]
 mymarket = "aimm_mymarket:MyMarketplace"
 ```
 

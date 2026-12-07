@@ -7,7 +7,7 @@ from typing import Any, Dict, Type
 from unittest.mock import MagicMock
 
 import pytest
-from ai_marketplace_monitor.marketplaces.base import ItemConfig, MarketplaceConfig
+from aimm_core.marketplaces.base import ItemConfig, MarketplaceConfig
 
 from aimm_browser import BrowserMarketplace, shared_browser
 

@@ -32,7 +32,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterator
 
-from ai_marketplace_monitor.utils import amm_home
+from aimm_core.utils import amm_home
 
 if TYPE_CHECKING:
     from playwright.sync_api import BrowserContext, Playwright, ProxySettings  # type: ignore

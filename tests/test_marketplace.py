@@ -8,9 +8,9 @@ from typing import Any, ClassVar, Dict
 from unittest.mock import MagicMock
 
 import pytest
-from ai_marketplace_monitor.marketplaces.base import Marketplace, MarketplaceConfig
-from ai_marketplace_monitor.plugins import ResourcePool
-from ai_marketplace_monitor.utils import MonitorConfig
+from aimm_core.marketplaces.base import Marketplace, MarketplaceConfig
+from aimm_core.plugins import ResourcePool
+from aimm_core.utils import MonitorConfig
 
 from aimm_browser import BrowserMarketplace, SharedBrowser, browser_view, marketplace
 from aimm_browser import shared_browser as shared
