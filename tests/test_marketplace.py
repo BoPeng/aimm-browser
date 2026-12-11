@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import atexit
+from importlib.metadata import entry_points
 from pathlib import Path
-from typing import Any, ClassVar, Dict
+from typing import Any, ClassVar, Dict, List
 from unittest.mock import MagicMock
 
 import pytest
@@ -82,25 +83,31 @@ def test_a_marketplace_gets_its_page_from_the_shared_browser_of_the_pool(
         )
     )
     pool.provide(m)
-    # declared, but not launched until a page is needed
+    # declared, and launched at start with nobody's proxy
     assert SharedBrowser.name in pool
     resource = pool.get(SharedBrowser)  # the one started, not another
-    assert isinstance(resource, SharedBrowser) and not resource.running
-    assert m.resource_pool is pool and chromium.launched == {}
+    assert isinstance(resource, SharedBrowser)
+    resource.run(lambda: None)  # wait for the launch on the browser's thread
+    assert resource.running and m.resource_pool is pool and chromium.launched["proxy"] is None
     try:
         page = m.create_page()
-        assert resource.running and m.browser is chromium.context and m.shared_context
+        # the first marketplace's proxy has it launched again with that proxy
+        assert m.browser is chromium.context and m.shared_context
         assert page is chromium.context.new_page.return_value
         assert chromium.launched["proxy"] == {"server": "http://proxy.example"}
+        assert (
+            playwright.chromium.launched is chromium.launched
+            and chromium.context.close.call_count == 1
+        )
         assert shared.shared_endpoint() == "http://127.0.0.1:4323"
-        # another marketplace of the run shares it
+        # another marketplace of the run shares it, and does not launch it again
         other = DemoBrowserMarketplace("other")
         pool.provide(other)
         other.create_page()
-        assert other.browser is chromium.context
+        assert other.browser is chromium.context and chromium.context.close.call_count == 1
         pool.stop_all()
-        chromium.context.close.assert_called_once()
-        playwright.stop.assert_called_once()
+        assert chromium.context.close.call_count == 2
+        assert playwright.stop.call_count == 2
         assert not resource.running and not browser_endpoint_file.exists()
     finally:
         atexit.unregister(shared._unpublish)
@@ -118,6 +125,90 @@ def test_a_chromium_that_fails_to_launch_stops_playwright(
     playwright.stop.assert_called_once()
     assert not resource.running
     resource.stop()  # never launched: nothing to do
+
+
+def test_the_browser_starts_by_itself_and_others_use_it(
+    browser_endpoint_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chromium = FakeChromium("4324")
+    playwright = MagicMock(chromium=chromium)
+    monkeypatch.setattr(SharedBrowser, "_start_playwright", lambda self: playwright)
+    pool = ResourcePool()
+    resource = pool.get(SharedBrowser)  # what the engine does for an installed resource
+    try:
+        resource.run(lambda: None)
+        assert resource.running and shared.shared_endpoint() == "http://127.0.0.1:4324"
+        assert resource.context() is chromium.context  # used as it is: no second launch
+        assert resource.context({"server": "http://later"}) is chromium.context
+        playwright.stop.assert_not_called()
+    finally:
+        pool.stop_all()
+        atexit.unregister(shared._unpublish)
+    assert not resource.running
+
+
+def test_a_proxy_is_chosen_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    chromium = FakeChromium("4325")
+    monkeypatch.setattr(
+        SharedBrowser, "_start_playwright", lambda self: MagicMock(chromium=chromium)
+    )
+    resource = SharedBrowser()
+    try:
+        resource.context({"server": "http://first"})  # launched here, with its proxy
+        resource.context({"server": "http://second"})  # the first choice stands
+        assert chromium.launched["proxy"] == {"server": "http://first"}
+        assert chromium.context.close.call_count == 0
+    finally:
+        resource.stop()
+        atexit.unregister(shared._unpublish)
+
+
+def test_a_marketplace_without_a_proxy_keeps_the_browser_launched_at_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chromium = FakeChromium("4326")
+    monkeypatch.setattr(
+        SharedBrowser, "_start_playwright", lambda self: MagicMock(chromium=chromium)
+    )
+    resource = SharedBrowser()
+    try:
+        resource.start()
+        resource.run(lambda: None)
+        resource.context(None)
+        assert chromium.launched["proxy"] is None and chromium.context.close.call_count == 0
+    finally:
+        resource.stop()
+        atexit.unregister(shared._unpublish)
+
+
+def test_a_browser_that_cannot_start_is_reported_and_tried_again(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    chromium = FakeChromium("4327")
+    attempts: List[int] = []
+
+    def start_playwright(self: SharedBrowser) -> Any:
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise RuntimeError("no display")
+        return MagicMock(chromium=chromium)
+
+    monkeypatch.setattr(SharedBrowser, "_start_playwright", start_playwright)
+    resource = SharedBrowser()
+    try:
+        with caplog.at_level("WARNING", logger="aimm"):
+            resource.start()  # does not raise: aimm goes on without the browser
+            resource.run(lambda: None)
+        assert not resource.running and "no display" in caplog.text
+        assert resource.context() is chromium.context  # the first page asks again
+    finally:
+        resource.stop()
+        atexit.unregister(shared._unpublish)
+
+
+def test_the_package_registers_its_resource_for_the_engine() -> None:
+    entries = {e.name: e.value for e in entry_points(group="aimm_core.resources")}
+    assert entries.get("browser") == "aimm_browser:SharedBrowser"
 
 
 def test_without_a_browser_or_a_pool_there_is_no_page() -> None:

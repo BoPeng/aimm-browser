@@ -1,19 +1,27 @@
-"""The shared Chromium as a plugin resource, started by aimm when a marketplace needs it.
+"""The shared Chromium as a plugin resource, started with aimm whenever aimm-browser is installed.
 
-``BrowserMarketplace`` declares ``SharedBrowser`` as a resource (``Provider.resources``), so
-the pool of the run (``aimm_core.plugins.ResourcePool``) makes one for all the
-marketplaces of the run, and stops it at shutdown. Starting it costs nothing: Chromium is
-launched when the first page is needed (``context``), with that marketplace's proxy.
+aimm-browser registers ``SharedBrowser`` in the entry point group ``aimm_core.resources``, so the
+engine starts it when it opens, whatever marketplaces are configured, and stops it at shutdown.
+``BrowserMarketplace`` also declares it (``Provider.resources``), and gets the same one from the
+pool of the run. What the browser is used for is for the marketplaces and the configure chat to
+say: this module only runs it and shares it.
 
-Playwright's sync API objects belong to the thread that made them, but the engine calls a
-marketplace in whichever worker thread is free. So the browser lives on a thread of its own:
-``run`` calls a function there (``BrowserMarketplace.in_browser``), and Chromium is launched
-and closed there too. Others (the configure chat) connect to it over CDP
+``start`` launches Chromium on the browser's own thread and returns at once. A Chromium that
+cannot be launched (no display, for instance) is reported, and launched again when a page is
+first asked for (``context``). Playwright's sync API objects belong to the thread that made
+them, but the engine calls a marketplace in whichever worker thread is free. So the browser lives
+on a thread of its own: ``run`` calls a function there (``BrowserMarketplace.in_browser``), and
+Chromium is launched and closed there too. Others (the configure chat) connect to it over CDP
 (``shared_browser.shared_endpoint``).
+
+Chromium has one proxy, chosen when it is launched. The Chromium launched at start has had no
+marketplace to choose it, so the first marketplace that asks for a page with a proxy has it
+launched again with that proxy; after that the first choice stands, as it always did.
 """
 
 from __future__ import annotations
 
+import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any, Callable, ClassVar, TypeVar
@@ -44,6 +52,10 @@ class SharedBrowser:
         )
         # set when the run stops, so that a wait (e.g. for a login) ends
         self.stopping = threading.Event()
+        # the proxy Chromium was launched with, and whether a marketplace has asked for it yet
+        # (the Chromium launched at start has not)
+        self._proxy: "ProxySettings | None" = None
+        self._claimed = False
 
     def _mark(self: "SharedBrowser") -> None:
         self._thread = threading.get_ident()
@@ -55,7 +67,16 @@ class SharedBrowser:
         return self._executor.submit(fn, *args, **kwargs).result()
 
     def start(self: "SharedBrowser") -> None:
-        """Nothing yet: Chromium is launched when the first page is needed (``context``)."""
+        """Launch Chromium in the background, so that it is there once aimm is running."""
+        self._executor.submit(self._launch_at_start)
+
+    def _launch_at_start(self: "SharedBrowser") -> None:
+        try:
+            self._open(None, claim=False)
+        except Exception as e:
+            logging.getLogger("aimm").warning(
+                f"aimm's browser could not be started ({e}); it is tried again when a page is needed."
+            )
 
     @property
     def running(self: "SharedBrowser") -> bool:
@@ -63,14 +84,25 @@ class SharedBrowser:
         return self._context is not None
 
     def context(self: "SharedBrowser", proxy: "ProxySettings | None" = None) -> "BrowserContext":
-        """The browser's context, launching Chromium the first time.
+        """The browser's context, launching Chromium if it is not running.
 
-        ``proxy`` is used only by the call that launches it: the shared browser has one proxy.
-        It runs on the browser's thread, as everything that uses the context must.
+        ``proxy`` counts only for the first call: the shared browser has one proxy. If Chromium
+        was launched at start, that call launches it again to have it. It runs on the
+        browser's thread, as everything that uses the context must.
         """
         return self.run(self._open, proxy)
 
-    def _open(self: "SharedBrowser", proxy: "ProxySettings | None") -> "BrowserContext":
+    def _open(
+        self: "SharedBrowser", proxy: "ProxySettings | None", claim: bool = True
+    ) -> "BrowserContext":
+        if (
+            claim
+            and not self._claimed
+            and proxy is not None
+            and self.running
+            and proxy != self._proxy
+        ):
+            self._close()
         with self._lock:
             if self._context is None:
                 playwright = self._start_playwright()
@@ -80,6 +112,9 @@ class SharedBrowser:
                     playwright.stop()
                     raise
                 self._playwright = playwright
+                self._proxy = proxy
+            if claim:
+                self._claimed = True
             return self._context
 
     def _start_playwright(self: "SharedBrowser") -> "Playwright":
