@@ -5,9 +5,12 @@ aimm-browser and subclasses ``BrowserMarketplace``: it then shares one Chromium
 (``SharedBrowser``) with the other marketplaces of the run and the configure chat, and gets
 pages, paced navigation, saved login sessions and the web UI's browser view.
 
-aimm-browser is a library, not a plugin: it serves no config section, so it registers no entry
-point. aimm finds its resource and its page through the marketplaces that subclass
-``BrowserMarketplace`` (``Provider.resources``, ``Provider.web_pages``).
+aimm-browser runs the browser itself: it registers ``SharedBrowser`` as a resource that the
+engine starts with aimm (entry point group ``aimm_core.resources``), so Chromium is up whenever
+the package is installed, whether or not a marketplace is configured. It serves no config
+section. What the browser is used for is for others to say: a marketplace gets it from the pool
+of the run (``Provider.resources``, ``Provider.web_pages``), and the configure chat connects to
+it over CDP.
 """
 
 from .marketplace import BrowserMarketplace

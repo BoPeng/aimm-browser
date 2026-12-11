@@ -17,9 +17,14 @@ searched through a web API. aimm-browser brings the browser for the marketplaces
 - **The browser view**, a web UI page that shows the browser, e.g. to finish a login. It is
   declared for aimm-webui (`browser_view`), which will serve it.
 
-aimm-browser is a library, not a plugin: it serves no config section, so it registers no entry
-point and does nothing on its own. aimm finds its resource and its page through the
-marketplaces that subclass `BrowserMarketplace`.
+aimm-browser runs the browser itself. It registers its resource (`SharedBrowser`) in the entry
+point group `aimm_core.resources`, which the engine starts when it opens: Chromium is up whenever
+the package is installed, with or without a marketplace that needs it, and it serves no config
+section. It is launched in the background; if it cannot be (no display, for instance) aimm says
+so and goes on, and the browser is launched again when a page is first asked for. What it is used
+for is left to the marketplaces and the configure chat. Chromium has one proxy, chosen when it
+is launched: the one launched at start has none, so the first marketplace with a proxy has it
+launched again with that proxy.
 
 ## Use it in a marketplace plugin
 
@@ -50,7 +55,7 @@ class MyMarketplace(BrowserMarketplace[MyMarketplaceConfig, MyItemConfig]):
 
 The constructor is `BrowserMarketplace(name, browser=None, keyboard_monitor=None, logger=None)`.
 Without a `browser`, the marketplace takes the shared Chromium from the pool of resources aimm
-hands it (`use_resources`) when it first opens a page. Override `saved_session`,
+hands it (`use_resources`) when it first opens a page. It is the one aimm started. Override `saved_session`,
 `discard_session` and `has_login_cookie` to keep a login between runs.
 
 Playwright's Chromium must be installed where aimm runs:
