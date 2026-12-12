@@ -1,6 +1,6 @@
 [project]
 name = "aimm-browser"
-version = "0.1.3"
+version = "0.1.4"
 description = "A shared browser for the marketplaces of AI Marketplace Monitor that need one"
 readme = "README.md"
 authors = [{ name = "Bo Peng", email = "ben.bob@gmail.com" }]
@@ -19,6 +19,7 @@ browser = "aimm_browser:SharedBrowser"
 
 [project.urls]
 Homepage = "https://github.com/BoPeng/aimm-browser"
+Documentation = "https://ai-marketplace-monitor.readthedocs.io/en/latest/modular/aimm-browser/index.html"
 
 # a library: marketplace plugins subclass BrowserMarketplace, so it registers no entry point
 
