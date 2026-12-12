@@ -8,7 +8,8 @@ say: this module only runs it and shares it.
 
 ``start`` launches Chromium on the browser's own thread and returns at once. A Chromium that
 cannot be launched (no display, for instance) is reported, and launched again when a page is
-first asked for (``context``). Playwright's sync API objects belong to the thread that made
+first asked for (``context``). A Chromium that is closed while aimm runs (its last window
+closed, or the process killed) is launched again at once, so the browser view is never blank. Playwright's sync API objects belong to the thread that made
 them, but the engine calls a marketplace in whichever worker thread is free. So the browser lives
 on a thread of its own: ``run`` calls a function there (``BrowserMarketplace.in_browser``), and
 Chromium is launched and closed there too. Others (the configure chat) connect to it over CDP
@@ -105,17 +106,48 @@ class SharedBrowser:
             self._close()
         with self._lock:
             if self._context is None:
+                self._stop_playwright()  # of a Chromium that closed: it cannot be started twice
                 playwright = self._start_playwright()
                 try:
-                    self._context = launch_shared_chromium(playwright, proxy, self.headless)
+                    context = launch_shared_chromium(playwright, proxy, self.headless)
                 except Exception:
                     playwright.stop()
                     raise
+                self._context = context
+                context.on("close", lambda *_: self._closed(context))
                 self._playwright = playwright
                 self._proxy = proxy
             if claim:
                 self._claimed = True
             return self._context
+
+    def _closed(self: "SharedBrowser", context: "BrowserContext") -> None:
+        """Chromium went away without us (its window closed, or killed): launch it again."""
+        with self._lock:
+            if self._context is not context:  # closed by ``_close``, or already replaced
+                return
+            self._context = None
+        forget_shared_chromium()
+        if not self.stopping.is_set():
+            logging.getLogger("aimm").warning("aimm's browser was closed; starting it again.")
+            # not here: this runs inside Playwright's event dispatch
+            self._executor.submit(self._relaunch)
+
+    def _relaunch(self: "SharedBrowser") -> None:
+        try:
+            self._open(self._proxy, claim=False)
+        except Exception as e:
+            logging.getLogger("aimm").warning(
+                f"aimm's browser could not be started again ({e}); it is tried again when a page is needed."
+            )
+
+    def _stop_playwright(self: "SharedBrowser") -> None:
+        playwright, self._playwright = self._playwright, None
+        if playwright is not None:
+            try:
+                playwright.stop()
+            except Exception as e:
+                logging.getLogger("aimm").debug(f"Playwright of the closed browser: {e}")
 
     def _start_playwright(self: "SharedBrowser") -> "Playwright":
         # imported here: Playwright adds hundreds of modules and seconds to a start

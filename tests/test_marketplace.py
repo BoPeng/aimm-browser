@@ -271,6 +271,7 @@ def test_a_session_the_browser_refuses_is_discarded() -> None:
 
 def test_another_proxy_is_taken_when_asked() -> None:
     browser = MagicMock()
+    browser.new_context.return_value.new_page.return_value.is_closed.return_value = False
     m = _configured(
         DemoBrowserMarketplace("demo", browser=browser),
         proxy_server=["http://a.example", "http://b.example"],
@@ -307,6 +308,7 @@ def test_page_loads_take_turns_and_retry(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(marketplace.time, "sleep", lambda s: None)
     m = DemoBrowserMarketplace("demo")
     m.page = MagicMock()
+    m.page.is_closed.return_value = False
     m.page.goto.side_effect = [RuntimeError("net::ERR"), None]
     m.goto_url("https://demo.example/item/1")
     assert m.page.goto.call_count == 2
@@ -345,3 +347,18 @@ def test_the_shared_browser_is_used_from_its_own_thread_only() -> None:
     # a browser given to the marketplace is used where it is called
     own = DemoBrowserMarketplace("own", browser=MagicMock())
     assert own.in_browser(threading.get_ident) == threading.get_ident()
+
+
+def test_a_navigation_that_found_the_browser_closed_continues_in_the_new_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(marketplace.time, "sleep", lambda s: None)
+    m = DemoBrowserMarketplace("demo")
+    dead, fresh = MagicMock(), MagicMock()
+    dead.is_closed.return_value = True
+    dead.goto.side_effect = RuntimeError("Target page, context or browser has been closed")
+    fresh.is_closed.return_value = False
+    m.page = dead
+    monkeypatch.setattr(m, "create_page", lambda: setattr(m, "page", fresh) or fresh)
+    m.goto_url("https://demo.example/item/1")
+    fresh.goto.assert_called_once()

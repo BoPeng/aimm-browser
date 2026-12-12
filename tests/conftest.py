@@ -34,7 +34,7 @@ class FakeChromium:
     def __init__(self, port: str | None) -> None:
         self.port = port
         self.launched: Dict[str, Any] = {}
-        self.context = MagicMock(spec=["pages", "add_cookies", "new_page", "close"])
+        self.context = MagicMock(spec=["pages", "add_cookies", "new_page", "close", "on"])
         self.context.pages = []
 
     def launch_persistent_context(self, profile: str, **kwargs: Any) -> Any:
