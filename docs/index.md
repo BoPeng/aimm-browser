@@ -28,4 +28,4 @@ launched again with that proxy.
 
 ## What it provides
 
-- [Shared resource](resources.md): how to set it up and its options
+- [Shared resource](resources.md): how a marketplace plugin uses the shared browser
