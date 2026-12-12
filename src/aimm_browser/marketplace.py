@@ -130,8 +130,14 @@ class BrowserMarketplace(Marketplace[TMarketplaceConfig, TItemConfig]):
         return cast("ProxySettings | None", config.monitor_config.get_proxy_options())
 
     def create_page(self: "BrowserMarketplace", swap_proxy: bool = False) -> "Page":
-        if self.browser is None and self.resource_pool is not None:
-            self.browser = self.resource_pool.get(SharedBrowser).context(self._proxy())
+        if self.resource_pool is not None and not self.own_browser:
+            # the shared browser may have been launched again since the last page
+            context = self.resource_pool.get(SharedBrowser).context(self._proxy())
+            if context is not self.browser:
+                self.browser = context
+                self.page = None
+        if self.page is not None and self.page.is_closed():
+            self.page = None
         if self.browser is None:
             raise RuntimeError(f"Marketplace {self.name} has no browser to open a page in.")
 
@@ -220,4 +226,6 @@ class BrowserMarketplace(Marketplace[TMarketplaceConfig, TItemConfig]):
                     f"Failed to navigate to {url} after {attempt} attempts. {e}"
                 ) from e
             time.sleep(5)
+            if self.page is not None and self.page.is_closed():
+                self.create_page()  # in the browser launched again, with the saved session
             self.goto_url(url, attempt + 1)
